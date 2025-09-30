@@ -1,0 +1,66 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block content %}
+<div class="module">
+    <h1>📤 Bulk Import Products</h1>
+    
+    <div style="background: #f0f0f0; padding: 20px; margin: 20px 0; border-radius: 8px;">
+        <h2>CSV Format Requirements:</h2>
+        <p>Your CSV file should have the following columns:</p>
+        <ul>
+            <li><strong>name*</strong> - Product name (required)</li>
+            <li><strong>selling_price*</strong> - Selling price (required)</li>
+            <li><strong>local_name</strong> - Name in local language</li>
+            <li><strong>category</strong> - Category name (will be created if doesn't exist)</li>
+            <li><strong>barcode</strong> - Product barcode (leave empty for loose items)</li>
+            <li><strong>sku</strong> - SKU (auto-generated if empty)</li>
+            <li><strong>shortcut</strong> - Quick entry code (e.g., SUG for sugar)</li>
+            <li><strong>brand</strong> - Brand name</li>
+            <li><strong>unit</strong> - Unit type (PIECE, KG, LITER, etc.)</li>
+            <li><strong>cost_price</strong> - Purchase cost</li>
+            <li><strong>mrp</strong> - Maximum retail price</li>
+            <li><strong>stock</strong> - Current stock quantity</li>
+            <li><strong>low_stock</strong> - Low stock alert threshold</li>
+            <li><strong>discount</strong> - Discount percentage</li>
+            <li><strong>minimum_unit</strong> - Minimum selling quantity</li>
+        </ul>
+        
+        <p><a href="{% url 'admin:grocery_pos_product_export' %}" class="button">
+            📥 Download Sample CSV Template
+        </a></p>
+    </div>
+    
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        <div class="form-row">
+            <label for="csv_file">Select CSV File:</label>
+            <input type="file" name="csv_file" accept=".csv,.xlsx,.xls" required>
+        </div>
+        
+        <div class="form-row">
+            <label for="update_existing">
+                <input type="checkbox" name="update_existing" id="update_existing">
+                Update existing products (based on barcode/SKU match)
+            </label>
+        </div>
+        
+        <div class="submit-row">
+            <input type="submit" value="Import Products" class="default">
+            <a href="../" class="button cancel-link">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<div style="margin-top: 40px; padding: 20px; background: #fff3cd; border-radius: 8px;">
+    <h3>💡 Quick Import Tips:</h3>
+    <ul>
+        <li><strong>For Loose Items:</strong> Leave barcode empty, use shortcuts like "SUG", "FLR"</li>
+        <li><strong>Categories:</strong> Will be auto-created if they don't exist</li>
+        <li><strong>SKUs:</strong> Auto-generated if not provided (CAT+NAME+NUMBER)</li>
+        <li><strong>Excel Support:</strong> You can upload .xlsx files directly</li>
+        <li><strong>Large Files:</strong> Can handle 10,000+ products easily</li>
+    </ul>
+</div>
+{% endblock %}

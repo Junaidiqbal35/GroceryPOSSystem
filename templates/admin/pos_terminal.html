@@ -1,0 +1,365 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}POS Terminal{% endblock %}
+
+{% block extrahead %}
+<style>
+    .pos-container {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        gap: 20px;
+        padding: 20px;
+    }
+    
+    .cart-section {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .products-section {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .product-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+        margin-top: 20px;
+    }
+    
+    .product-card {
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 15px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+    
+    .product-card:hover {
+        background: #f0f0f0;
+        transform: translateY(-2px);
+    }
+    
+    .product-name {
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+    
+    .product-price {
+        color: green;
+        font-size: 1.2em;
+    }
+    
+    .cart-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px;
+        border-bottom: 1px solid #eee;
+    }
+    
+    .barcode-input {
+        width: 100%;
+        padding: 15px;
+        font-size: 1.2em;
+        border: 2px solid #4CAF50;
+        border-radius: 5px;
+        margin-bottom: 20px;
+    }
+    
+    .total-display {
+        font-size: 2em;
+        color: #2196F3;
+        text-align: right;
+        margin: 20px 0;
+    }
+    
+    .checkout-btn {
+        width: 100%;
+        padding: 15px;
+        font-size: 1.2em;
+        background: #4CAF50;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    
+    .category-tabs {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+    
+    .category-tab {
+        padding: 10px 20px;
+        background: #f0f0f0;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    
+    .category-tab.active {
+        background: #2196F3;
+        color: white;
+    }
+    
+    .quantity-input {
+        width: 60px;
+        padding: 5px;
+        text-align: center;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pos-container">
+    <!-- Cart Section -->
+    <div class="cart-section">
+        <h2>🛒 Current Bill</h2>
+        
+        <!-- Barcode Scanner Input -->
+        <input type="text" 
+               id="barcode-input" 
+               class="barcode-input" 
+               placeholder="Scan barcode or type product code..."
+               autofocus>
+        
+        <!-- Cart Items -->
+        <div id="cart-items">
+            <!-- Items will be added here -->
+        </div>
+        
+        <!-- Total -->
+        <div class="total-display">
+            Total: ₹<span id="cart-total">0.00</span>
+        </div>
+        
+        <!-- Payment Options -->
+        <select id="payment-method" style="width:100%;padding:10px;margin-bottom:10px;">
+            <option value="CASH">💵 Cash</option>
+            <option value="CARD">💳 Card</option>
+            <option value="UPI">📱 UPI</option>
+        </select>
+        
+        <!-- Checkout Button -->
+        <button class="checkout-btn" onclick="processCheckout()">
+            Complete Sale (F12)
+        </button>
+    </div>
+    
+    <!-- Products Section -->
+    <div class="products-section">
+        <h2>Quick Product Selection</h2>
+        
+        <!-- Category Tabs -->
+        <div class="category-tabs">
+            <button class="category-tab active" onclick="filterByCategory('all')">
+                All Products
+            </button>
+            {% for category in categories %}
+            <button class="category-tab" onclick="filterByCategory('{{ category.id }}')">
+                {{ category.name }}
+            </button>
+            {% endfor %}
+        </div>
+        
+        <!-- Product Grid -->
+        <div class="product-grid">
+            {% for product in products %}
+            <div class="product-card" 
+                 data-category="{{ product.category.id }}"
+                 onclick="addToCart('{{ product.id }}', '{{ product.name }}', {{ product.selling_price }})">
+                <div class="product-name">{{ product.name }}</div>
+                {% if product.local_name %}
+                <div style="font-size:0.9em;color:#666">{{ product.local_name }}</div>
+                {% endif %}
+                <div class="product-price">₹{{ product.selling_price }}</div>
+                <div style="font-size:0.8em;color:#888">
+                    Stock: {{ product.current_stock }} {{ product.get_unit_display }}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<script>
+let cart = [];
+let currentTotal = 0;
+
+// Focus on barcode input
+document.getElementById('barcode-input').focus();
+
+// Handle barcode scanning
+document.getElementById('barcode-input').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        const barcode = this.value.trim();
+        if (barcode) {
+            // Make AJAX call to find product by barcode
+            fetch(`/api/product-by-barcode/${barcode}/`)
+                .then(response => response.json())
+                .then(product => {
+                    if (product) {
+                        addToCart(product.id, product.name, product.selling_price);
+                    } else {
+                        alert('Product not found!');
+                    }
+                });
+            this.value = '';
+        }
+    }
+});
+
+function addToCart(productId, productName, price) {
+    // Check if product already in cart
+    const existingItem = cart.find(item => item.id === productId);
+    
+    if (existingItem) {
+        existingItem.quantity += 1;
+    } else {
+        cart.push({
+            id: productId,
+            name: productName,
+            price: price,
+            quantity: 1
+        });
+    }
+    
+    updateCartDisplay();
+    document.getElementById('barcode-input').focus();
+}
+
+function updateCartDisplay() {
+    const cartContainer = document.getElementById('cart-items');
+    cartContainer.innerHTML = '';
+    currentTotal = 0;
+    
+    cart.forEach((item, index) => {
+        const itemTotal = item.price * item.quantity;
+        currentTotal += itemTotal;
+        
+        const cartItem = document.createElement('div');
+        cartItem.className = 'cart-item';
+        cartItem.innerHTML = `
+            <div>
+                <strong>${item.name}</strong><br>
+                ₹${item.price} x 
+                <input type="number" 
+                       class="quantity-input" 
+                       value="${item.quantity}" 
+                       min="0.25" 
+                       step="0.25"
+                       onchange="updateQuantity(${index}, this.value)">
+                = ₹${itemTotal.toFixed(2)}
+            </div>
+            <button onclick="removeFromCart(${index})" style="color:red">❌</button>
+        `;
+        cartContainer.appendChild(cartItem);
+    });
+    
+    document.getElementById('cart-total').textContent = currentTotal.toFixed(2);
+}
+
+function updateQuantity(index, quantity) {
+    if (quantity <= 0) {
+        removeFromCart(index);
+    } else {
+        cart[index].quantity = parseFloat(quantity);
+        updateCartDisplay();
+    }
+}
+
+function removeFromCart(index) {
+    cart.splice(index, 1);
+    updateCartDisplay();
+}
+
+function filterByCategory(categoryId) {
+    const tabs = document.querySelectorAll('.category-tab');
+    tabs.forEach(tab => tab.classList.remove('active'));
+    event.target.classList.add('active');
+    
+    const products = document.querySelectorAll('.product-card');
+    products.forEach(product => {
+        if (categoryId === 'all' || product.dataset.category === categoryId) {
+            product.style.display = 'block';
+        } else {
+            product.style.display = 'none';
+        }
+    });
+}
+
+function processCheckout() {
+    if (cart.length === 0) {
+        alert('Cart is empty!');
+        return;
+    }
+    
+    const paymentMethod = document.getElementById('payment-method').value;
+    
+    // Create sale via AJAX
+    const saleData = {
+        items: cart,
+        payment_method: paymentMethod,
+        total: currentTotal
+    };
+    
+    fetch('/api/create-sale/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify(saleData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Print receipt
+            printReceipt(data.bill_number);
+            
+            // Clear cart
+            cart = [];
+            updateCartDisplay();
+            
+            alert(`Sale completed! Bill #${data.bill_number}`);
+        }
+    });
+}
+
+function printReceipt(billNumber) {
+    // Open receipt in new window for printing
+    window.open(`/receipt/${billNumber}/`, '_blank');
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'F12') {
+        e.preventDefault();
+        processCheckout();
+    }
+});
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
