@@ -1,10 +1,15 @@
+# grocery_store/urls.py
 from django.contrib import admin
 from django.urls import path, include
-from grocery import views
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/product-by-barcode/<str:barcode>/', views.product_by_barcode),
-    path('api/create-sale/', views.create_sale),
-    path('receipt/<str:bill_number>/', views.receipt_view),
+    path('', include('grocery.urls')),  # Include all grocery app URLs
 ]
+
+# Add media files support in development
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

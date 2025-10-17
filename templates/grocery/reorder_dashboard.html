@@ -1,0 +1,178 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Smart Reorder Dashboard{% endblock %}
+
+{% block content %}
+<div style="padding: 30px; max-width: 1200px; margin: 0 auto;">
+    <h1 style="color: #2563eb; margin-bottom: 30px;">🤖 Smart Reorder Suggestions</h1>
+    
+    <div style="background: #fef3c7; padding: 20px; border-radius: 10px; margin-bottom: 30px;">
+        <h3 style="margin-top: 0;">How Smart Reordering Works:</h3>
+        <ul>
+            <li>📊 Analyzes your last 7-30 days sales data</li>
+            <li>⏱️ Considers supplier lead time (2-3 days)</li>
+            <li>🛡️ Maintains safety stock (3 days extra)</li>
+            <li>🌤️ Adjusts for seasonal patterns</li>
+            <li>📱 Send order directly to supplier via WhatsApp</li>
+        </ul>
+    </div>
+    
+    <div id="reorder-suggestions">
+        <button onclick="loadSuggestions()" 
+                style="background: #10b981; color: white; padding: 12px 24px; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; margin-bottom: 20px;">
+            🔄 Refresh Suggestions
+        </button>
+        
+        <div id="suggestions-container"></div>
+    </div>
+    
+    <div style="position: fixed; bottom: 20px; right: 20px;">
+        <button onclick="sendToSupplier()" 
+                style="background: #2563eb; color: white; padding: 15px 30px; border: none; border-radius: 50px; font-size: 16px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+            📱 Send to Supplier via WhatsApp
+        </button>
+    </div>
+</div>
+
+<script>
+let selectedProducts = [];
+
+function loadSuggestions() {
+    fetch('/api/smart-reorder/')
+        .then(response => response.json())
+        .then(data => {
+            displaySuggestions(data.suggestions);
+        });
+}
+
+function displaySuggestions(suggestions) {
+    const container = document.getElementById('suggestions-container');
+    
+    if (suggestions.length === 0) {
+        container.innerHTML = '<p style="color: green; font-size: 18px;">✅ All products are well stocked!</p>';
+        return;
+    }
+    
+    let html = `
+        <table style="width: 100%; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <thead style="background: #f3f4f6;">
+                <tr>
+                    <th style="padding: 12px; text-align: left;">
+                        <input type="checkbox" onchange="selectAll(this)"> Select
+                    </th>
+                    <th style="padding: 12px; text-align: left;">Product</th>
+                    <th style="padding: 12px; text-align: center;">Current Stock</th>
+                    <th style="padding: 12px; text-align: center;">Daily Average</th>
+                    <th style="padding: 12px; text-align: center;">Reorder Point</th>
+                    <th style="padding: 12px; text-align: center;">Suggested Order</th>
+                    <th style="padding: 12px; text-align: center;">Urgency</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+    
+    suggestions.forEach(item => {
+        const urgencyColor = item.urgency === 'HIGH' ? '#ef4444' : '#f59e0b';
+        html += `
+            <tr style="border-bottom: 1px solid #e5e7eb;">
+                <td style="padding: 12px;">
+                    <input type="checkbox" value="${item.product_id}" onchange="toggleProduct(${item.product_id})">
+                </td>
+                <td style="padding: 12px;">
+                    <strong>${item.product}</strong>
+                    <div style="font-size: 0.9em; color: #6b7280;">Supplier: ${item.supplier}</div>
+                </td>
+                <td style="padding: 12px; text-align: center;">
+                    <span style="color: ${item.current_stock === 0 ? '#ef4444' : '#000'}; font-weight: bold;">
+                        ${item.current_stock} ${item.unit}
+                    </span>
+                </td>
+                <td style="padding: 12px; text-align: center;">${item.daily_average.toFixed(1)} ${item.unit}/day</td>
+                <td style="padding: 12px; text-align: center;">${item.reorder_point.toFixed(0)} ${item.unit}</td>
+                <td style="padding: 12px; text-align: center;">
+                    <strong style="color: #059669;">${item.suggested_quantity.toFixed(0)} ${item.unit}</strong>
+                </td>
+                <td style="padding: 12px; text-align: center;">
+                    <span style="background: ${urgencyColor}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.9em;">
+                        ${item.urgency}
+                    </span>
+                </td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table>';
+    container.innerHTML = html;
+}
+
+function toggleProduct(productId) {
+    const index = selectedProducts.indexOf(productId);
+    if (index > -1) {
+        selectedProducts.splice(index, 1);
+    } else {
+        selectedProducts.push(productId);
+    }
+}
+
+function selectAll(checkbox) {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"][value]');
+    checkboxes.forEach(cb => {
+        cb.checked = checkbox.checked;
+        if (checkbox.checked) {
+            selectedProducts.push(parseInt(cb.value));
+        } else {
+            selectedProducts = [];
+        }
+    });
+}
+
+function sendToSupplier() {
+    if (selectedProducts.length === 0) {
+        alert('Please select products to order');
+        return;
+    }
+    
+    const phone = prompt('Enter supplier WhatsApp number:');
+    if (!phone) return;
+    
+    fetch('/api/send-reorder-whatsapp/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            phone: phone,
+            products: selectedProducts
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ Reorder list sent via WhatsApp!');
+        } else {
+            alert('❌ Failed to send WhatsApp message');
+        }
+    });
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Load on page load
+loadSuggestions();
+</script>
+{% endblock %}

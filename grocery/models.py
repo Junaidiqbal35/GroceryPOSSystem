@@ -6,6 +6,54 @@ from decimal import Decimal
 from django.utils import timezone
 import uuid
 
+class Customer(models.Model):
+    """Customer model with loyalty points"""
+    phone = models.CharField(max_length=15, unique=True, db_index=True)
+    name = models.CharField(max_length=100)
+    email = models.EmailField(blank=True)
+    
+    # Loyalty Points
+    loyalty_points = models.IntegerField(default=0)
+    lifetime_points = models.IntegerField(default=0)
+    lifetime_purchase = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    
+    # Customer preferences
+    whatsapp_enabled = models.BooleanField(default=True)
+    birthday = models.DateField(null=True, blank=True)
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_purchase = models.DateTimeField(null=True, blank=True)
+    
+    def add_points(self, amount):
+        """Add loyalty points - 1 point per ₹100"""
+        points_earned = int(amount / 100)
+        self.loyalty_points += points_earned
+        self.lifetime_points += points_earned
+        self.lifetime_purchase += amount
+        self.last_purchase = timezone.now()
+        self.save()
+        return points_earned
+    
+    def redeem_points(self, points):
+        """Redeem points - 100 points = ₹50"""
+        if self.loyalty_points >= points:
+            self.loyalty_points -= points
+            self.save()
+            return True
+        return False
+    
+    def get_discount_value(self):
+        """Calculate discount value from points"""
+        # 100 points = ₹50 discount
+        return (self.loyalty_points // 100) * 50
+    
+    def __str__(self):
+        return f"{self.name} - {self.phone}"
+    
+    class Meta:
+        ordering = ['-last_purchase']
+
 class Category(models.Model):
     """Categories for organizing products"""
     name = models.CharField(max_length=100, unique=True)
@@ -185,6 +233,18 @@ class Sale(models.Model):
     
     bill_number = models.CharField(max_length=50, unique=True)
     cashier = models.ForeignKey(User, on_delete=models.PROTECT)
+
+        # Add customer relationship
+    customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL)
+    
+    # Loyalty points used
+    points_earned = models.IntegerField(default=0)
+    points_redeemed = models.IntegerField(default=0)
+    loyalty_discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    
+    # WhatsApp receipt
+    whatsapp_sent = models.BooleanField(default=False)
+    whatsapp_sent_at = models.DateTimeField(null=True, blank=True)
     
     # Customer info (optional)
     customer_name = models.CharField(max_length=100, blank=True)
@@ -354,3 +414,51 @@ class PurchaseOrderItem(models.Model):
     
     class Meta:
         ordering = ['id']
+
+# Smart Reordering Model
+class ReorderRule(models.Model):
+    """Smart reorder rules for products"""
+    product = models.OneToOneField('Product', on_delete=models.CASCADE, related_name='reorder_rule')
+    
+    # Reorder parameters
+    daily_average_sale = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    lead_time_days = models.IntegerField(default=2, help_text="Days supplier takes to deliver")
+    safety_stock_days = models.IntegerField(default=3, help_text="Extra days of stock to keep")
+    
+    # Auto reorder settings
+    auto_reorder = models.BooleanField(default=True)
+    last_reorder_date = models.DateTimeField(null=True, blank=True)
+    
+    # Seasonal adjustments
+    summer_multiplier = models.DecimalField(max_digits=3, decimal_places=2, default=1.0)
+    winter_multiplier = models.DecimalField(max_digits=3, decimal_places=2, default=1.0)
+    monsoon_multiplier = models.DecimalField(max_digits=3, decimal_places=2, default=1.0)
+    
+    def calculate_reorder_point(self):
+        """Calculate when to reorder"""
+        # Reorder Point = (Daily Average Sale × Lead Time) + Safety Stock
+        reorder_point = (self.daily_average_sale * self.lead_time_days) + \
+                       (self.daily_average_sale * self.safety_stock_days)
+        
+        # Apply seasonal adjustment
+        month = timezone.now().month
+        if month in [3, 4, 5, 6]:  # Summer
+            reorder_point *= float(self.summer_multiplier)
+        elif month in [11, 12, 1, 2]:  # Winter
+            reorder_point *= float(self.winter_multiplier)
+        elif month in [7, 8, 9, 10]:  # Monsoon
+            reorder_point *= float(self.monsoon_multiplier)
+        
+        return reorder_point
+    
+    def calculate_reorder_quantity(self):
+        """Calculate how much to order"""
+        # Order for 15 days of stock
+        return self.daily_average_sale * 15
+    
+    def should_reorder(self):
+        """Check if product needs reordering"""
+        return self.product.current_stock <= self.calculate_reorder_point()
+    
+    def __str__(self):
+        return f"Reorder rule for {self.product.name}"
