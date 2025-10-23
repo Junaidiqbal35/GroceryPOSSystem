@@ -183,43 +183,51 @@ class Product(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     @property
     def profit_margin(self):
-        if self.cost_price:
-            return ((self.selling_price - self.cost_price) / self.cost_price) * 100
-        return 0
-    
-    @property
-    def is_low_stock(self):
-        return self.current_stock <= self.low_stock_threshold
-    
+        """Calculate profit margin percentage safely"""
+        try:
+            if self.cost_price and self.cost_price > 0:
+                margin = ((self.selling_price - self.cost_price) / self.cost_price) * 100
+                return float(margin)  # Ensure it returns a float, not Decimal
+            return 0.0
+        except Exception:
+            return 0.0
+
     @property
     def effective_price(self):
-        """Price after discount"""
-        if self.discount_percentage:
-            return self.selling_price * (1 - self.discount_percentage / 100)
-        return self.selling_price
-    
-    def get_bulk_price(self, quantity):
-        """Calculate price with bulk discount"""
-        if self.bulk_discount_quantity and quantity >= self.bulk_discount_quantity:
-            discount = self.selling_price * (self.bulk_discount_percentage / 100)
-            return self.selling_price - discount
-        return self.effective_price
-    
+        """Calculate effective price after discount"""
+        try:
+            if hasattr(self, 'discount_percentage') and self.discount_percentage > 0:
+                discount_amount = self.selling_price * (Decimal(str(self.discount_percentage)) / 100)
+                return self.selling_price - discount_amount
+            return self.selling_price
+        except Exception:
+            return self.selling_price
+
+    @property
+    def is_low_stock(self):
+        """Check if product is low on stock"""
+        try:
+            return self.current_stock <= self.low_stock_threshold
+        except Exception:
+            return False
+
+    # Make sure these methods return strings, not formatted objects
     def __str__(self):
         if self.local_name:
             return f"{self.name} ({self.local_name})"
         return self.name
-    
+
     class Meta:
         ordering = ['name']
         indexes = [
             models.Index(fields=['barcode']),
             models.Index(fields=['sku']),
-            models.Index(fields=['shortcut_key']),
         ]
+    
+
 
 
 class Sale(models.Model):
