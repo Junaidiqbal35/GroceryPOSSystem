@@ -1,0 +1,113 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Import Products from CSV{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 40px auto; padding: 30px; background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+    <h1 style="color: #2563eb; margin-bottom: 30px;">📤 Bulk Import Products from CSV</h1>
+    
+    <!-- Instructions Section -->
+    <div style="background: #f0f9ff; padding: 20px; margin: 20px 0; border-radius: 8px; border-left: 4px solid #2563eb;">
+        <h2 style="margin-top: 0; color: #1e40af;">📋 CSV Format Requirements</h2>
+        <p>Your CSV file should have the following columns (fields marked with * are required):</p>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0;">
+            <div>
+                <strong>Required Fields:</strong>
+                <ul>
+                    <li><code>name*</code> - Product name</li>
+                    <li><code>selling_price*</code> - Selling price</li>
+                    <li><code>category</code> - Category name (auto-created)</li>
+                </ul>
+            </div>
+            <div>
+                <strong>Optional Fields:</strong>
+                <ul>
+                    <li><code>local_name</code> - Local language name</li>
+                    <li><code>barcode</code> - Product barcode</li>
+                    <li><code>sku</code> - SKU (auto-generated if empty)</li>
+                    <li><code>shortcut</code> - Quick entry code</li>
+                    <li><code>brand</code> - Brand name</li>
+                    <li><code>unit</code> - Unit (PIECE, KG, LITER, etc.)</li>
+                    <li><code>cost_price</code> - Purchase cost</li>
+                    <li><code>mrp</code> - Maximum retail price</li>
+                    <li><code>stock</code> - Current stock</li>
+                    <li><code>low_stock</code> - Low stock threshold</li>
+                    <li><code>discount</code> - Discount percentage</li>
+                    <li><code>minimum_unit</code> - Minimum selling quantity</li>
+                    <li><code>reorder_qty</code> - Reorder quantity</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sample CSV Section -->
+    <div style="background: #fef3c7; padding: 20px; margin: 20px 0; border-radius: 8px;">
+        <h3 style="margin-top: 0; color: #92400e;">📝 Sample CSV Format</h3>
+        <pre style="background: white; padding: 15px; border-radius: 4px; overflow-x: auto; font-size: 0.9em;">name,local_name,category,barcode,sku,selling_price,cost_price,stock,unit,shortcut
+Tomatoes,ٹماٹر,Fresh Produce,,TOM-001,150,120,50,KG,TOM
+Milk 1L,دودھ,Dairy & Eggs,8961000123456,MLK-001,200,180,30,LITER,MLK
+White Bread,سفید روٹی,Bakery,8961000345678,BRD-001,100,80,40,PIECE,BRD</pre>
+        
+        <div style="margin-top: 15px;">
+            <a href="data:text/csv;charset=utf-8,name,local_name,category,barcode,sku,selling_price,cost_price,stock,unit,shortcut%0ATomatoes,ٹماٹر,Fresh Produce,,TOM-001,150,120,50,KG,TOM%0AMilk 1L,دودھ,Dairy %26 Eggs,8961000123456,MLK-001,200,180,30,LITER,MLK%0AWhite Bread,سفید روٹی,Bakery,8961000345678,BRD-001,100,80,40,PIECE,BRD" 
+               download="sample_products.csv" 
+               class="button" 
+               style="background: #f59e0b; color: white; padding: 10px 20px; border-radius: 6px; text-decoration: none; display: inline-block;">
+                📥 Download Sample CSV
+            </a>
+        </div>
+    </div>
+    
+    <!-- Upload Form -->
+    <form method="post" enctype="multipart/form-data" style="margin: 30px 0;">
+        {% csrf_token %}
+        
+        <div style="border: 2px dashed #cbd5e1; border-radius: 8px; padding: 40px; text-align: center; margin: 20px 0;">
+            <div style="font-size: 48px; margin-bottom: 10px;">📄</div>
+            <h3 style="color: #475569;">Select CSV File to Import</h3>
+            <input type="file" name="csv_file" accept=".csv" required 
+                   style="display: block; margin: 20px auto; padding: 10px; font-size: 16px;">
+            
+            <div style="margin-top: 20px;">
+                <label style="display: inline-flex; align-items: center; gap: 10px; cursor: pointer;">
+                    <input type="checkbox" name="update_existing" id="update_existing" 
+                           style="width: 18px; height: 18px;">
+                    <span style="font-size: 16px;">Update existing products (based on barcode/SKU match)</span>
+                </label>
+            </div>
+        </div>
+        
+        <div style="display: flex; gap: 20px; justify-content: center; margin-top: 30px;">
+            <button type="submit" 
+                    style="background: #10b981; color: white; padding: 12px 30px; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 10px;">
+                <svg style="width: 20px; height: 20px;" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z"/>
+                </svg>
+                Import Products
+            </button>
+            
+            <a href="{% url 'admin:grocery_product_changelist' %}" 
+               style="background: #6b7280; color: white; padding: 12px 30px; border-radius: 6px; font-size: 16px; font-weight: bold; text-decoration: none; display: flex; align-items: center; gap: 10px;">
+                Cancel
+            </a>
+        </div>
+    </form>
+    
+    <!-- Tips Section -->
+    <div style="margin-top: 40px; padding: 20px; background: #f9fafb; border-radius: 8px;">
+        <h3 style="color: #374151; margin-bottom: 15px;">💡 Import Tips</h3>
+        <ul style="line-height: 1.8;">
+            <li><strong>For Loose Items:</strong> Leave barcode empty and use shortcuts like "SUG", "FLR", "RIC"</li>
+            <li><strong>Categories:</strong> Will be automatically created if they don't exist</li>
+            <li><strong>SKUs:</strong> Will be auto-generated if not provided (CAT+NAME+NUMBER)</li>
+            <li><strong>Units:</strong> Use PIECE, KG, GRAM, LITER, ML, DOZEN, or PACK</li>
+            <li><strong>Large Files:</strong> Can handle 10,000+ products efficiently</li>
+            <li><strong>Duplicates:</strong> System checks barcode and SKU to prevent duplicates</li>
+            <li><strong>Validation:</strong> Invalid rows will be skipped with error messages</li>
+            <li><strong>Excel Files:</strong> Save your Excel file as CSV before importing</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

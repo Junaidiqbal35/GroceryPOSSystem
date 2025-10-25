@@ -1,0 +1,332 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Daily Sales Report{% endblock %}
+
+{% block extrastyle %}
+<style>
+    .dashboard-container {
+        max-width: 1400px;
+        margin: 20px auto;
+        padding: 20px;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+    }
+    
+    .stat-card {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        border-left: 4px solid;
+    }
+    
+    .stat-card.revenue { border-color: #10b981; }
+    .stat-card.sales { border-color: #3b82f6; }
+    .stat-card.discount { border-color: #f59e0b; }
+    .stat-card.profit { border-color: #8b5cf6; }
+    
+    .stat-value {
+        font-size: 2em;
+        font-weight: bold;
+        margin: 10px 0;
+    }
+    
+    .stat-label {
+        color: #6b7280;
+        font-size: 0.9em;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    .section {
+        background: white;
+        padding: 25px;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        margin-bottom: 25px;
+    }
+    
+    .section-title {
+        font-size: 1.5em;
+        color: #1f2937;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    table th {
+        background: #f3f4f6;
+        padding: 12px;
+        text-align: left;
+        font-weight: 600;
+        color: #374151;
+    }
+    
+    table td {
+        padding: 12px;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    
+    table tr:hover {
+        background: #f9fafb;
+    }
+    
+    .alert {
+        padding: 15px;
+        border-radius: 8px;
+        margin: 10px 0;
+    }
+    
+    .alert.danger {
+        background: #fee2e2;
+        border-left: 4px solid #dc2626;
+        color: #991b1b;
+    }
+    
+    .alert.warning {
+        background: #fef3c7;
+        border-left: 4px solid #f59e0b;
+        color: #92400e;
+    }
+    
+    .alert.success {
+        background: #dcfce7;
+        border-left: 4px solid #10b981;
+        color: #166534;
+    }
+    
+    .print-btn {
+        background: #2563eb;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .print-btn:hover {
+        background: #1d4ed8;
+    }
+    
+    @media print {
+        .no-print { display: none; }
+        .section { box-shadow: none; page-break-inside: avoid; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;" class="no-print">
+        <h1 style="color: #1f2937; margin: 0;">📊 Daily Sales Report - {{ date|date:"d F Y" }}</h1>
+        <button onclick="window.print()" class="print-btn">
+            <svg style="width: 20px; height: 20px;" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M5 4v3H4a2 2 0 00-2 2v3a2 2 0 002 2h1v2a2 2 0 002 2h6a2 2 0 002-2v-2h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm8 0H7v3h6V4zm0 8H7v4h6v-4z"/>
+            </svg>
+            Print Report
+        </button>
+    </div>
+    
+    <!-- Statistics Cards -->
+    <div class="stats-grid">
+        <div class="stat-card revenue">
+            <div class="stat-label">Total Revenue</div>
+            <div class="stat-value" style="color: #10b981;">₹{{ stats.total_revenue|default:0|floatformat:2 }}</div>
+            <div style="color: #6b7280;">Today's sales</div>
+        </div>
+        
+        <div class="stat-card sales">
+            <div class="stat-label">Total Sales</div>
+            <div class="stat-value" style="color: #3b82f6;">{{ stats.total_sales|default:0 }}</div>
+            <div style="color: #6b7280;">Orders completed</div>
+        </div>
+        
+        <div class="stat-card discount">
+            <div class="stat-label">Discounts Given</div>
+            <div class="stat-value" style="color: #f59e0b;">₹{{ stats.total_discount|default:0|floatformat:2 }}</div>
+            <div style="color: #6b7280;">Total discounts</div>
+        </div>
+        
+        <div class="stat-card profit">
+            <div class="stat-label">Average Order</div>
+            <div class="stat-value" style="color: #8b5cf6;">
+                {% if stats.total_sales %}
+                ₹{{ stats.total_revenue|default:0|floatformat:2|add:0|div:stats.total_sales|floatformat:2 }}
+                {% else %}
+                ₹0.00
+                {% endif %}
+            </div>
+            <div style="color: #6b7280;">Per transaction</div>
+        </div>
+    </div>
+    
+    <!-- Low Stock Alerts -->
+    {% if low_stock_products %}
+    <div class="section">
+        <div class="section-title">
+            ⚠️ Low Stock Alerts
+        </div>
+        
+        <div class="alert danger" style="margin-bottom: 15px;">
+            <strong>Urgent:</strong> {{ low_stock_products|length }} product(s) need immediate restocking!
+        </div>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th style="text-align: center;">Current Stock</th>
+                    <th style="text-align: center;">Threshold</th>
+                    <th style="text-align: center;">Status</th>
+                    <th style="text-align: center;">Action Needed</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in low_stock_products %}
+                <tr>
+                    <td>
+                        <strong>{{ product.name }}</strong>
+                        {% if product.local_name %}
+                        <br><small style="color: #6b7280;">{{ product.local_name }}</small>
+                        {% endif %}
+                    </td>
+                    <td>{{ product.category.name }}</td>
+                    <td style="text-align: center;">
+                        <strong style="{% if product.current_stock == 0 %}color: #dc2626{% else %}color: #f59e0b{% endif %}">
+                            {{ product.current_stock }} {{ product.get_unit_display }}
+                        </strong>
+                    </td>
+                    <td style="text-align: center;">{{ product.low_stock_threshold }} {{ product.get_unit_display }}</td>
+                    <td style="text-align: center;">
+                        {% if product.current_stock == 0 %}
+                        <span style="background: #fee2e2; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-weight: bold;">OUT OF STOCK</span>
+                        {% else %}
+                        <span style="background: #fef3c7; color: #92400e; padding: 4px 8px; border-radius: 4px; font-weight: bold;">LOW STOCK</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: center;">
+                        <span style="background: #dbeafe; color: #1e40af; padding: 4px 8px; border-radius: 4px; font-size: 0.9em;">
+                            Order {{ product.reorder_quantity }} units
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="section">
+        <div class="alert success">
+            <strong>✅ All products are well stocked!</strong> No immediate reordering needed.
+        </div>
+    </div>
+    {% endif %}
+    
+    <!-- Top Selling Products -->
+    {% if top_products %}
+    <div class="section">
+        <div class="section-title">
+            🏆 Top Selling Products Today
+        </div>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 50px; text-align: center;">Rank</th>
+                    <th>Product Name</th>
+                    <th style="text-align: center;">Quantity Sold</th>
+                    <th style="text-align: right;">Revenue</th>
+                    <th style="text-align: center;">Performance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in top_products %}
+                <tr>
+                    <td style="text-align: center;">
+                        {% if forloop.counter == 1 %}
+                        <span style="font-size: 1.5em;">🥇</span>
+                        {% elif forloop.counter == 2 %}
+                        <span style="font-size: 1.5em;">🥈</span>
+                        {% elif forloop.counter == 3 %}
+                        <span style="font-size: 1.5em;">🥉</span>
+                        {% else %}
+                        <strong>#{{ forloop.counter }}</strong>
+                        {% endif %}
+                    </td>
+                    <td><strong>{{ item.product__name }}</strong></td>
+                    <td style="text-align: center;">
+                        <strong style="color: #2563eb;">{{ item.quantity_sold|floatformat:1 }}</strong>
+                    </td>
+                    <td style="text-align: right;">
+                        <strong style="color: #059669;">₹{{ item.revenue|floatformat:2 }}</strong>
+                    </td>
+                    <td style="text-align: center;">
+                        <div style="background: #dcfce7; height: 20px; border-radius: 4px; position: relative; overflow: hidden;">
+                            <div style="background: #10b981; height: 100%; width: {{ item.revenue|floatformat:0|add:0|mul:100|div:top_products.0.revenue|floatformat:0 }}%;"></div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    
+    <!-- Quick Actions -->
+    <div class="section no-print">
+        <div class="section-title">
+            ⚡ Quick Actions
+        </div>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+            <a href="{% url 'admin:grocery_product_changelist' %}?current_stock__lte=F__low_stock_threshold" 
+               style="background: #f59e0b; color: white; padding: 15px; border-radius: 8px; text-decoration: none; text-align: center;">
+                <div style="font-size: 2em; margin-bottom: 5px;">⚠️</div>
+                <div style="font-weight: bold;">View Low Stock</div>
+            </a>
+            
+            <a href="{% url 'admin:grocery_product_import_csv' %}" 
+               style="background: #10b981; color: white; padding: 15px; border-radius: 8px; text-decoration: none; text-align: center;">
+                <div style="font-size: 2em; margin-bottom: 5px;">📤</div>
+                <div style="font-weight: bold;">Import Products</div>
+            </a>
+            
+            <a href="{% url 'grocery:pos_terminal' %}" 
+               style="background: #2563eb; color: white; padding: 15px; border-radius: 8px; text-decoration: none; text-align: center;">
+                <div style="font-size: 2em; margin-bottom: 5px;">🛒</div>
+                <div style="font-weight: bold;">Open POS</div>
+            </a>
+            
+            <a href="{% url 'admin:grocery_sale_changelist' %}?created_at__date={{ date|date:'Y-m-d' }}" 
+               style="background: #8b5cf6; color: white; padding: 15px; border-radius: 8px; text-decoration: none; text-align: center;">
+                <div style="font-size: 2em; margin-bottom: 5px;">📋</div>
+                <div style="font-weight: bold;">View All Sales</div>
+            </a>
+        </div>
+    </div>
+    
+    <!-- Footer -->
+    <div style="text-align: center; color: #6b7280; margin-top: 40px; padding: 20px; border-top: 1px solid #e5e7eb;">
+        <p>Report generated on {{ date|date:"d F Y" }} at {% now "H:i" %}</p>
+        <p style="font-size: 0.9em;">🛒 Grocery POS System - Daily Operations Report</p>
+    </div>
+</div>
+{% endblock %}
